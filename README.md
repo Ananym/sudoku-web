@@ -81,9 +81,9 @@ Deploying it (once):
 ```
 cd worker
 npm install
+npx wrangler deploy
 npx wrangler secret put ANTHROPIC_API_KEY    # paste your Anthropic API key
 npx wrangler secret put ACCESS_TOKEN         # paste a long random string of your choosing
-npx wrangler deploy
 ```
 
 This serves the worker at `https://sudoku-api.thestope.com` (its own hostname; it does not touch any other worker on the domain). Then open `https://sudoku.thestope.com/#k=<the same ACCESS_TOKEN>` once on each device that should have the helper. To cut everyone off, change `ACCESS_TOKEN`.
