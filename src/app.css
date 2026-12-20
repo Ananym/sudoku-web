@@ -45,6 +45,9 @@ body {
 	background: var(--paper);
 	color: var(--ink);
 	font-family: var(--body);
+	/* Playfair's default figures are old-style (3, 4, 5, 7, 9 hang below the line), which looks
+	   off-centre in a grid. Ask for full-height figures everywhere. */
+	font-variant-numeric: lining-nums;
 	font-size: 18px;
 	-webkit-text-size-adjust: 100%;
 	overscroll-behavior: none;

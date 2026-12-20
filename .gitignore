@@ -26,3 +26,5 @@ vite.config.ts.timestamp-*
 # Generated training/eval data
 /tools/.cache
 __pycache__
+
+acccess.txt
