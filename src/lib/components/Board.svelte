@@ -14,6 +14,9 @@
 		/** When set, dragging paints cells instead of opening the ring. */
 		onpaint?: ((cell: number) => void) | null;
 		wrong?: Set<number>;
+		clash?: Set<number>;
+		/** Bit d-1 set: digit d would clash in the selected cell, so show it faded. */
+		dim?: number;
 		flagged?: Set<number>;
 		tint?: boolean;
 		ripple?: { cells: Map<number, number>; nonce: number } | null;
@@ -29,6 +32,8 @@
 		ondigit,
 		onpaint = null,
 		wrong,
+		clash,
+		dim = 0,
 		flagged,
 		tint = false,
 		ripple = null,
@@ -156,6 +161,7 @@
 		state={play}
 		{selected}
 		{wrong}
+		{clash}
 		{flagged}
 		{preview}
 		{tint}
@@ -170,7 +176,7 @@
 		{#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as d (d)}
 			{const a = $derived(((d - 1) * Math.PI * 2) / 9)}
 			<span
-			 class={['digit', { on: active === d }]}
+			 class={['digit', { on: active === d, dim: dim & (1 << (d - 1)) }]}
 				style="left:{Math.sin(a) * RADIUS}px;top:{-Math.cos(a) * RADIUS}px">{d}</span
 			>
 		{/each}
@@ -231,6 +237,12 @@
 	}
 	.pencil .digit {
 		color: var(--pencil);
+	}
+	.digit.dim:not(.on) {
+		opacity: 0.25;
+	}
+	.digit.on.dim {
+		background: color-mix(in srgb, var(--pen) 45%, var(--paper));
 	}
 	.digit.on {
 		background: var(--pen);

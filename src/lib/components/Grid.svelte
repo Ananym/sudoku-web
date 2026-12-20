@@ -7,6 +7,8 @@
 		selected?: number | null;
 		/** Cells to circle in red. */
 		wrong?: Set<number>;
+		/** Cells in a row, column or region that breaks the rules, tinted lightly. */
+		clash?: Set<number>;
 		/** Cells to underline as doubtful. */
 		flagged?: Set<number>;
 		/** A digit being hovered in the ring, shown faintly in its cell. */
@@ -27,6 +29,7 @@
 		state: play = null,
 		selected = null,
 		wrong,
+		clash,
 		flagged,
 		preview = null,
 		tint = false,
@@ -94,6 +97,17 @@
 	{#if puzzle.variant === 'idoku'}
 		{#each I_CELLS as i (i)}
 			<rect class="ishade" x={x(i)} y={y(i)} width="100" height="100" />
+		{/each}
+	{/if}
+
+	{#if clash?.size}
+		<defs>
+			<pattern id="clash-hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+				<line class="hatch" x1="0" y1="0" x2="0" y2="14" />
+			</pattern>
+		</defs>
+		{#each [...clash] as i (i)}
+			<rect class="clash" x={x(i)} y={y(i)} width="100" height="100" />
 		{/each}
 	{/if}
 
@@ -182,6 +196,14 @@
 	.ishade {
 		fill: var(--shade);
 		opacity: 0.75;
+	}
+	.clash {
+		fill: url(#clash-hatch);
+	}
+	.hatch {
+		stroke: var(--red);
+		stroke-width: 3;
+		opacity: 0.3;
 	}
 	.selected {
 		fill: var(--select);

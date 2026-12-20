@@ -37,7 +37,7 @@ function load<T>(key: string, fallback: T): T {
 
 class Store {
 	entries = $state<Entry[]>([]);
-	settings = $state({ autoClear: true });
+	settings = $state({ autoClear: true, autoCheck: false });
 	draft = $state<Draft | null>(null);
 	loaded = false;
 

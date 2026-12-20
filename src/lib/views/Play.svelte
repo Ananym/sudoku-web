@@ -158,7 +158,34 @@
 		e.preventDefault();
 	}
 
-	let left = $derived(merged(puzzle, cur).filter((v) => !v).length);
+	let grid = $derived(merged(puzzle, cur));
+	let left = $derived(grid.filter((v) => !v).length);
+
+	// In pen mode, digits already used in the selected cell's row, column or region are faded
+	// on the pad and the ring. They can still be written.
+	let dim = $derived.by(() => {
+		if (pencil || selected === null || isGiven(selected)) return 0;
+		let mask = 0;
+		for (const j of peerList[selected]) if (grid[j]) mask |= 1 << (grid[j] - 1);
+		return mask;
+	});
+
+	// Optional: tint every row, column or region that has the same digit twice.
+	let clash = $derived.by(() => {
+		const cells = new Set<number>();
+		if (!store.settings.autoCheck) return cells;
+		for (const u of unitList) {
+			let seen = 0;
+			let dup = false;
+			for (const i of u) {
+				const bit = grid[i] ? 1 << grid[i] : 0;
+				if (seen & bit) dup = true;
+				seen |= bit;
+			}
+			if (dup) for (const i of u) cells.add(i);
+		}
+		return cells;
+	});
 </script>
 
 <svelte:window onkeydown={key} />
@@ -183,6 +210,8 @@
 			locked={isGiven}
 			ondigit={(cell, d) => enter(cell, d)}
 			{wrong}
+			{clash}
+			{dim}
 			{ripple}
 		/>
 		{#if stamp}
@@ -207,6 +236,7 @@
 		</div>
 		<Pad
 			{pencil}
+			{dim}
 			disabled={selected === null || isGiven(selected)}
 			ondigit={(d) => selected !== null && enter(selected, d)}
 			onerase={erase}
@@ -229,6 +259,14 @@
 				onchange={() => store.saveSettings()}
 			/>
 			Tidy pencil marks when I write a number
+		</label>
+		<label class="setting">
+			<input
+				type="checkbox"
+				bind:checked={store.settings.autoCheck}
+				onchange={() => store.saveSettings()}
+			/>
+			Highlight rows, columns and boxes with a repeated number
 		</label>
 		<button class="btn quiet" onclick={() => menu?.close()}>Close</button>
 	</div>
