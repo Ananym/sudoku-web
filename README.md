@@ -64,3 +64,32 @@ $env:SCAN_FIXTURES = 'SOME_DIR'; npx vitest run tests/scan.test.ts
 ```
 
 This prints how many fake photos were located and read correctly. Real photos will be harder; if you collect some, they are the thing to test against.
+
+## Optional: second opinion from Claude
+
+The app reads photos on the phone. As a fallback, `worker/` is a small Cloudflare Worker that sends the straightened photo to Claude (`claude-opus-5-5`) and returns the grid. It exists only to keep the Anthropic API key off the phone, and it is off by default.
+
+How it is gated:
+
+- The worker only answers requests carrying a shared access token.
+- A device gets the token once, from a set-up link: `https://sudoku.thestope.com/#k=<token>`. The app stores it in that browser and removes it from the address bar. The part after `#` is never sent to any server.
+- With the token present, the app asks for a second opinion automatically when its own reading looks doubtful (unsure digits, clashing digits, no solution or more than one, unreadable shapes), and shows a "Get a second opinion" button on the review screen. Squares where the two readings differ are underlined.
+- Without the token, none of this appears and nothing is sent anywhere.
+
+Deploying it (once):
+
+```
+cd worker
+npm install
+npx wrangler secret put ANTHROPIC_API_KEY    # paste your Anthropic API key
+npx wrangler secret put ACCESS_TOKEN         # paste a long random string of your choosing
+npx wrangler deploy
+```
+
+This serves the worker at `https://sudoku-api.thestope.com` (its own hostname; it does not touch any other worker on the domain). Then open `https://sudoku.thestope.com/#k=<the same ACCESS_TOKEN>` once on each device that should have the helper. To cut everyone off, change `ACCESS_TOKEN`.
+
+Notes:
+
+- An installed home-screen app on iOS has separate storage from Safari, so open the set-up link, then install, or open the link again inside the installed app.
+- Anyone who has the token can spend API credit, so share the link only with people you trust. There is no per-day cap in the worker.
+- Refusal fallbacks are enabled on the API call (`fallbacks: "default"`), so a declined request is retried on another model inside the same call.

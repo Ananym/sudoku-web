@@ -31,11 +31,18 @@ Working list for the first build. See `BRIEF.md` for what and why.
 - [x] Service worker + manifest + icons (installable, offline)
 - [x] `static/CNAME` for sudoku.thestope.com
 - [x] GitHub Actions workflow for Pages
-- [ ] `git init`, commit, push to https://github.com/Ananym/sudoku-web.git
-- [ ] GitHub Pages: source = Actions, custom domain, enforce HTTPS
-- [ ] Cloudflare DNS: CNAME sudoku -> ananym.github.io
+- [x] `git init`, commit, push to https://github.com/Ananym/sudoku-web.git
+- [x] GitHub Pages: source = Actions, custom domain, enforce HTTPS
+- [x] Cloudflare DNS: CNAME sudoku -> ananym.github.io (DNS only)
 - [ ] Confirm https://sudoku.thestope.com loads with a valid certificate
-- [ ] Update `BRIEF.md` with what changed during the build; write README
+- [x] Update `BRIEF.md` with what changed during the build; write README
+
+## Vision fallback (Cloudflare Worker)
+
+- [x] Worker code (`worker/`), type-checked against the Anthropic SDK
+- [x] App side: `#k=` set-up link, automatic second opinion on doubtful scans, manual button on the review screen
+- [ ] Set the two secrets and deploy (needs the Anthropic API key, so this is for Sam: see README)
+- [ ] First real call: not yet exercised end to end, since it needs the key
 
 ## Known gaps
 

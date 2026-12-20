@@ -1,0 +1,14 @@
+name = "sudoku-vision"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Its own hostname, so it does not touch the worker already serving thestope.com.
+# Wrangler creates the DNS record and certificate for this.
+routes = [{ pattern = "sudoku-api.thestope.com", custom_domain = true }]
+
+[vars]
+ALLOWED_ORIGINS = "https://sudoku.thestope.com,http://127.0.0.1:5173,http://localhost:5173"
+
+# Secrets, set once with:
+#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put ACCESS_TOKEN

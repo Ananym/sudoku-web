@@ -4,6 +4,7 @@
 	import { router } from '../lib/router.svelte';
 	import { store } from '../lib/store.svelte';
 	import { scan } from '../lib/scan/session.svelte';
+	import { saveToken } from '../lib/scan/remote';
 	import { toast } from '../lib/ui.svelte';
 	import Home from '../lib/views/Home.svelte';
 	import Play from '../lib/views/Play.svelte';
@@ -22,7 +23,12 @@
 	$effect(() => {
 		if (!ready) return;
 		const r = router.route;
-		if (r.name === 'shared') {
+		if (r.name === 'key') {
+			// A set-up link: remember the helper token on this phone and drop it from the address.
+			if (r.token) saveToken(decodeURIComponent(r.token));
+			toast.show('Photo helper switched on for this device', 4000);
+			router.replace('#/');
+		} else if (r.name === 'shared') {
 			try {
 				const { puzzle, state } = decode(r.payload);
 				// A link without progress reopens the copy already on this phone, if there is one.

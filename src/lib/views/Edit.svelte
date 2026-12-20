@@ -10,7 +10,9 @@
 	import { countSolutions } from '../solver';
 	import { store } from '../store.svelte';
 	import { router } from '../router.svelte';
-	import { VARIANT_NAMES } from '../ui.svelte';
+	import { toast, VARIANT_NAMES } from '../ui.svelte';
+	import { scan } from '../scan/session.svelte';
+	import { hasToken } from '../scan/remote';
 	import Board from '../components/Board.svelte';
 	import Pad from '../components/Pad.svelte';
 
@@ -102,6 +104,32 @@
 		e.preventDefault();
 	}
 
+	// The vision helper, offered only on a device that has been given its token.
+	const canAsk = draft.fromScan && scan.ready && hasToken();
+	let asking = $state(false);
+	async function ask() {
+		asking = true;
+		try {
+			const other = await scan.secondOpinion();
+			const changed = new Set<number>();
+			for (let i = 0; i < 81; i++) if (other.givens[i] !== givens[i]) changed.add(i);
+			givens = [...other.givens];
+			variant = other.variant;
+			if (other.variant === 'jigsaw') wiggly = [...other.regions];
+			unsure = changed;
+			toast.show(
+				changed.size
+					? `${changed.size} ${changed.size === 1 ? 'square' : 'squares'} changed. Please check the underlined ones.`
+					: 'The second reading agrees.',
+				4000
+			);
+		} catch {
+			toast.show("Couldn't get a second opinion just now.", 4000);
+		} finally {
+			asking = false;
+		}
+	}
+
 	function done() {
 		const final: Puzzle = JSON.parse(JSON.stringify(puzzle));
 		let id = draft.id;
@@ -189,6 +217,11 @@
 			<Pad disabled={selected === null} ondigit={(d) => selected !== null && setDigit(selected, d)} onerase={erase} />
 		{/if}
 
+		{#if canAsk}
+			<button class="btn" disabled={asking} onclick={ask}>
+				{asking ? 'Reading it again…' : 'Not right? Get a second opinion'}
+			</button>
+		{/if}
 		<div class="row">
 			{#if draft.photo}
 				<button class="btn" onclick={() => (showPhoto = !showPhoto)}>

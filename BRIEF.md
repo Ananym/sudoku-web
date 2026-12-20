@@ -4,7 +4,7 @@ Draft 2, 2026-12-20 (updated after the first build; see "What changed in the bui
 
 ## What it is
 
-A mobile-first web app that turns a photo of a printed sudoku (e.g. from a newspaper) into a playable puzzle on the phone. Everything runs on the device: there is no backend, no accounts and no API key.
+A mobile-first web app that turns a photo of a printed sudoku (e.g. from a newspaper) into a playable puzzle on the phone. Everything runs on the device by default: no accounts, and no backend apart from an optional, token-gated vision fallback.
 
 **Audience:** my parents, and realistically no one else. That means large touch targets, legible type, no jargon and nothing that needs explaining. It does not need analytics, onboarding or a public-product polish bar.
 
@@ -169,6 +169,7 @@ Other variants (killer, X, minis), handwriting recognition, live camera overlay,
 - **Jigsaw regions** are found by joining cells across the lightest walls first, capped at nine cells per group, instead of classifying each wall as thick or thin. This needs no threshold.
 - **Edge behaviour of the drag ring:** the ring is centred on the finger but pushed inwards near a screen edge, and the digit is chosen by direction of travel only, with a dot showing the finger's movement. The other two candidates were not built.
 - **Share links** came out at 29 characters for classic and iDoku and about 51 for jigsaw, without progress.
+- **Vision fallback added:** an optional Cloudflare Worker (`worker/`) sends the straightened photo to Claude when the on-device reading looks doubtful. It is gated by an access token delivered once in a `#k=` link and stored on the device, so it is not open to the public. See the README.
 - **Hosting:** custom domain `sudoku.thestope.com`, so the site is served from the root and needs no base path.
 
 ## Open items

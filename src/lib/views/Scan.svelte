@@ -77,7 +77,7 @@
 
 	<div class="row">
 		<button class="btn primary grow" disabled={scan.busy} onclick={() => scan.read()}>
-			{scan.busy ? 'Reading…' : 'Read the puzzle'}
+			{scan.busy ? scan.status || 'Reading…' : 'Read the puzzle'}
 		</button>
 	</div>
 </div>

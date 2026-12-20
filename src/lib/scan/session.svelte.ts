@@ -1,12 +1,25 @@
 import { asset } from '$app/paths';
+import { type Puzzle, givenConflicts, regionsValid } from '../puzzle';
+import { countSolutions } from '../solver';
 import { router } from '../router.svelte';
 import { store } from '../store.svelte';
 import type { Classifier } from './digits';
 import type { Gray, Pt } from './image';
+import { hasToken, readRemotely } from './remote';
+
+/** 0 = fine, higher = more wrong. Used to choose between two readings of the same photo. */
+function trouble(p: Puzzle): number {
+	if (!regionsValid(p.regions)) return 3;
+	if (givenConflicts(p).size) return 2;
+	const n = countSolutions(p);
+	return n === 'one' ? 0 : n === 'none' ? 2 : 1;
+}
 
 /** The photo being scanned, between picking it and reading it. Never saved. */
 class ScanSession {
 	busy = $state(false);
+	/** What the app is doing while busy, for the button label. */
+	status = $state('');
 	error = $state('');
 	/** The photo as shown on the corner-adjusting screen. */
 	previewUrl = $state('');
@@ -93,11 +106,31 @@ class ScanSession {
 			]);
 			await new Promise((r) => setTimeout(r, 30));
 			const result = parseGrid(this.gray, $state.snapshot(this.corners), classify);
+			let puzzle = result.puzzle;
+			let unsure = result.unsure;
+			let regionsRead = result.regionsRead;
+			// If this phone has the helper switched on and the reading looks doubtful, get a second
+			// opinion and keep whichever reading holds together better.
+			if (hasToken() && (unsure.length > 0 || !regionsRead || trouble(puzzle) > 0)) {
+				this.status = 'Getting a second opinion…';
+				try {
+					const other = await this.secondOpinion();
+					const differing: number[] = [];
+					for (let i = 0; i < 81; i++) if (other.givens[i] !== puzzle.givens[i]) differing.push(i);
+					if (trouble(other) <= trouble(puzzle)) {
+						puzzle = other;
+						regionsRead = regionsValid(other.regions);
+					}
+					unsure = differing;
+				} catch {
+					// The helper is a bonus: carry on with the phone's own reading.
+				}
+			}
 			store.newDraft({
-				puzzle: result.puzzle,
+				puzzle,
 				photo: grayToUrl(result.photo),
-				unsure: result.unsure,
-				regionsRead: result.regionsRead,
+				unsure,
+				regionsRead,
 				fromScan: true
 			});
 			router.replace('#/edit');
@@ -105,11 +138,20 @@ class ScanSession {
 			this.error = "Sorry, the puzzle couldn't be read. Check your connection and try again.";
 		} finally {
 			this.busy = false;
+			this.status = '';
 		}
+	}
+
+	/** Send a larger straightened copy of the photo to the vision helper. */
+	async secondOpinion(): Promise<Puzzle> {
+		if (!this.gray) throw new Error('no photo');
+		const { warp } = await import('./image');
+		const big = warp(this.gray, $state.snapshot(this.corners), 900, 16);
+		return readRemotely(grayToUrl(big, 0.88).split(',')[1]);
 	}
 }
 
-function grayToUrl(g: Gray): string {
+function grayToUrl(g: Gray, quality = 0.8): string {
 	const canvas = document.createElement('canvas');
 	canvas.width = g.w;
 	canvas.height = g.h;
@@ -120,7 +162,7 @@ function grayToUrl(g: Gray): string {
 		img.data[i * 4 + 3] = 255;
 	}
 	ctx.putImageData(img, 0, 0);
-	return canvas.toDataURL('image/jpeg', 0.8);
+	return canvas.toDataURL('image/jpeg', quality);
 }
 
 export const scan = new ScanSession();

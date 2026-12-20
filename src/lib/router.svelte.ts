@@ -4,11 +4,13 @@ export type Route =
 	| { name: 'play'; id: string }
 	| { name: 'edit' }
 	| { name: 'scan' }
-	| { name: 'shared'; payload: string };
+	| { name: 'shared'; payload: string }
+	| { name: 'key'; token: string };
 
 function parse(hash: string): Route {
 	const h = hash.replace(/^#/, '');
 	if (h.startsWith('s=')) return { name: 'shared', payload: h.slice(2) };
+	if (h.startsWith('k=')) return { name: 'key', token: h.slice(2) };
 	const parts = h.split('/').filter(Boolean);
 	if (parts[0] === 'play' && parts[1]) return { name: 'play', id: parts[1] };
 	if (parts[0] === 'edit') return { name: 'edit' };
