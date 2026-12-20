@@ -4,6 +4,7 @@ export type Route =
 	| { name: 'play'; id: string }
 	| { name: 'edit' }
 	| { name: 'scan' }
+	| { name: 'library' }
 	| { name: 'shared'; payload: string }
 	| { name: 'key'; token: string };
 
@@ -15,6 +16,7 @@ function parse(hash: string): Route {
 	if (parts[0] === 'play' && parts[1]) return { name: 'play', id: parts[1] };
 	if (parts[0] === 'edit') return { name: 'edit' };
 	if (parts[0] === 'scan') return { name: 'scan' };
+	if (parts[0] === 'library') return { name: 'library' };
 	return { name: 'home' };
 }
 

@@ -93,3 +93,8 @@ Notes:
 - An installed home-screen app on iOS has separate storage from Safari, so open the set-up link, then install, or open the link again inside the installed app.
 - Anyone who has the token can spend API credit, so share the link only with people you trust. There is no per-day cap in the worker.
 - Refusal fallbacks are enabled on the API call (`fallbacks: "default"`), so a declined request is retried on another model inside the same call.
+
+### Saving puzzles online
+
+The same token also unlocks a small online shelf, for photographing a puzzle on a phone and carrying on at a computer. In a puzzle, Menu has "Save online, with my progress"; the front page has "Puzzles saved online", which lists them with a picture, type, save time and id. Opening one copies it to that device (replacing that device's copy of the same puzzle, if it has one). Saving is manual each time: progress is not synced automatically. Puzzles are kept in a Cloudflare KV namespace bound to the worker as `PUZZLES`, capped at 300.
+

@@ -12,3 +12,9 @@ ALLOWED_ORIGINS = "https://sudoku.thestope.com,http://127.0.0.1:5173,http://loca
 # Secrets, set once with:
 #   npx wrangler secret put ANTHROPIC_API_KEY
 #   npx wrangler secret put ACCESS_TOKEN
+
+# Saved puzzles (the shelf).
+[[kv_namespaces]]
+binding = "PUZZLES"
+id = "5ca8cd816b644c8ebdb8c19f942b1b55"
+

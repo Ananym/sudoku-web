@@ -7,7 +7,8 @@
  */
 import { type Puzzle, type Variant, VARIANTS } from '../puzzle';
 
-const ENDPOINT = 'https://sudoku-api.thestope.com/read';
+const API = 'https://sudoku-api.thestope.com';
+const ENDPOINT = API + '/read';
 const KEY = 'sudoku.helper.v1';
 
 export function saveToken(token: string) {
@@ -62,3 +63,40 @@ export async function readRemotely(jpegBase64: string): Promise<Puzzle> {
 	if (!ok) throw new Error('bad answer');
 	return { variant: data.variant, givens: data.givens, regions: data.regions };
 }
+
+/** Call the saved-puzzle shelf on the worker. */
+async function shelf(method: string, path: string, body?: unknown): Promise<unknown> {
+	const token = localStorage.getItem(KEY);
+	if (!token) throw new Error('no token');
+	const res = await fetch(API + path, {
+		method,
+		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+		body: body === undefined ? undefined : JSON.stringify(body),
+		signal: AbortSignal.timeout(20_000)
+	});
+	if (res.status === 401) {
+		clearToken();
+		throw new Error('not allowed');
+	}
+	if (!res.ok) throw new Error('shelf unavailable');
+	return res.json();
+}
+
+export interface ShelfItem {
+	id: string;
+	/** The puzzle and its progress, as a share code. */
+	code: string;
+	saved: number;
+}
+
+export async function shelfList(): Promise<ShelfItem[]> {
+	const data = await shelf('GET', '/puzzles');
+	if (!Array.isArray(data)) throw new Error('bad answer');
+	return data.filter(
+		(d): d is ShelfItem =>
+			typeof d?.id === 'string' && typeof d?.code === 'string' && typeof d?.saved === 'number'
+	);
+}
+
+export const shelfSave = (id: string, code: string) => shelf('PUT', '/puzzles/' + id, { code });
+export const shelfRemove = (id: string) => shelf('DELETE', '/puzzles/' + id);

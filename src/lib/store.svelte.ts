@@ -7,6 +7,8 @@ export interface Entry {
 	puzzle: Puzzle;
 	state: PlayState;
 	solved: boolean;
+	/** Which fact this puzzle earned when it was first solved. */
+	fact?: number;
 }
 
 /** A puzzle being scanned or edited, before it is saved. */
@@ -37,7 +39,7 @@ function load<T>(key: string, fallback: T): T {
 
 class Store {
 	entries = $state<Entry[]>([]);
-	settings = $state({ autoClear: true, autoCheck: false });
+	settings = $state({ autoClear: true, autoCheck: false, nextFact: 0 });
 	draft = $state<Draft | null>(null);
 	loaded = false;
 
@@ -86,6 +88,24 @@ class Store {
 		return id;
 	}
 
+	/** Add a puzzle under a known id, or replace the copy already here (loading from the shelf). */
+	put(id: string, puzzle: Puzzle, state: PlayState | null) {
+		const s = state ?? emptyState();
+		const now = Date.now();
+		const old = this.get(id);
+		const entry: Entry = {
+			id,
+			created: old?.created ?? now,
+			updated: now,
+			puzzle,
+			state: s,
+			solved: isComplete(puzzle, s),
+			fact: old?.fact
+		};
+		this.entries = [entry, ...this.entries.filter((e) => e.id !== id)];
+		this.save();
+	}
+
 	setState(id: string, state: PlayState) {
 		const e = this.get(id);
 		if (!e) return;
@@ -110,6 +130,19 @@ class Store {
 		e.updated = Date.now();
 		e.solved = isComplete(puzzle, state);
 		this.save();
+	}
+
+	/** The fact earned by solving this puzzle; a new one is handed out the first time. */
+	awardFact(id: string, total: number): number | null {
+		const e = this.get(id);
+		if (!e || !total) return null;
+		if (e.fact === undefined) {
+			e.fact = this.settings.nextFact % total;
+			this.settings.nextFact = (this.settings.nextFact + 1) % total;
+			this.save();
+			this.saveSettings();
+		}
+		return e.fact % total;
 	}
 
 	remove(id: string) {

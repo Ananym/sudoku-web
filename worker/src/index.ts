@@ -9,6 +9,13 @@
  *                { "image": "<base64 JPEG of the straightened grid>" }
  *   ->           { "variant": "classic" | "jigsaw" | "idoku", "givens": number[81], "regions": number[81] }
  *
+ * The same token also unlocks a small shelf of saved puzzles, so one can be photographed on a
+ * phone and carried on at a computer. A puzzle is stored as the app's own share code.
+ *
+ *   GET    /puzzles       -> [{ id, code, saved }]
+ *   PUT    /puzzles/<id>  { "code": "<share code>" }
+ *   DELETE /puzzles/<id>
+ *
  * Secrets (set with `wrangler secret put`): ANTHROPIC_API_KEY, ACCESS_TOKEN.
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -18,7 +25,10 @@ interface Env {
 	ACCESS_TOKEN: string;
 	/** Comma-separated origins allowed to call this worker. */
 	ALLOWED_ORIGINS: string;
+	PUZZLES: KVNamespace;
 }
+
+const MAX_SAVED = 300;
 
 const MAX_IMAGE_CHARS = 2_000_000; // about 1.5 MB of JPEG
 
@@ -96,7 +106,7 @@ export default {
 			? {
 					'Access-Control-Allow-Origin': origin,
 					'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-					'Access-Control-Allow-Methods': 'POST, OPTIONS',
+					'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
 					'Access-Control-Max-Age': '86400',
 					Vary: 'Origin'
 				}
@@ -108,13 +118,52 @@ export default {
 			});
 
 		if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-		if (request.method !== 'POST' || new URL(request.url).pathname !== '/read')
+		const path = new URL(request.url).pathname;
+		const saved = path.match(/^\/puzzles(?:\/([a-z0-9]{6,20}))?$/);
+		if (!(request.method === 'POST' && path === '/read') && !saved)
 			return reply(404, { error: 'not found' });
 
 		const auth = request.headers.get('Authorization') ?? '';
 		const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
 		if (!env.ACCESS_TOKEN || !token || !sameToken(token, env.ACCESS_TOKEN))
 			return reply(401, { error: 'not allowed' });
+
+		if (saved) {
+			const id = saved[1];
+			type Meta = { code: string; saved: number };
+			if (request.method === 'GET' && !id) {
+				// The share code is short enough to live in the key's metadata, so one list call
+				// returns everything.
+				const list = await env.PUZZLES.list<Meta>({ prefix: 'p:' });
+				const items = list.keys
+					.filter((k) => k.metadata)
+					.map((k) => ({ id: k.name.slice(2), ...k.metadata! }))
+					.sort((a, b) => b.saved - a.saved);
+				return reply(200, items);
+			}
+			if (request.method === 'PUT' && id) {
+				let code: unknown;
+				try {
+					code = ((await request.json()) as { code?: unknown }).code;
+				} catch {
+					return reply(400, { error: 'bad request' });
+				}
+				if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(code))
+					return reply(400, { error: 'bad puzzle' });
+				if (!(await env.PUZZLES.getWithMetadata('p:' + id)).metadata) {
+					const count = (await env.PUZZLES.list({ prefix: 'p:' })).keys.length;
+					if (count >= MAX_SAVED) return reply(507, { error: 'shelf full' });
+				}
+				const meta: Meta = { code, saved: Date.now() };
+				await env.PUZZLES.put('p:' + id, '', { metadata: meta });
+				return reply(200, { id, ...meta });
+			}
+			if (request.method === 'DELETE' && id) {
+				await env.PUZZLES.delete('p:' + id);
+				return reply(200, { id });
+			}
+			return reply(405, { error: 'not allowed here' });
+		}
 
 		let image: unknown;
 		try {

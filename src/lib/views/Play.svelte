@@ -4,8 +4,12 @@
 	import { store } from '../store.svelte';
 	import { router } from '../router.svelte';
 	import { share, toast, VARIANT_NAMES } from '../ui.svelte';
+	import { encode } from '../codec';
+	import { hasToken, shelfSave } from '../scan/remote';
 	import Board from '../components/Board.svelte';
 	import Pad from '../components/Pad.svelte';
+	import Diagram from '../components/Diagram.svelte';
+	import { FACTS } from '../facts';
 
 	let { id }: { id: string } = $props();
 
@@ -25,6 +29,10 @@
 	let solved = $state(entry.solved);
 	let stamp = $state(false);
 	let menu = $state<HTMLDialogElement>();
+	let factSheet = $state<HTMLDialogElement>();
+	// svelte-ignore state_referenced_locally
+	let factIndex = $state<number | null>(entry.solved ? store.awardFact(id, FACTS.length) : null);
+	let fact = $derived(factIndex === null ? null : FACTS[factIndex]);
 
 	const isGiven = (cell: number) => puzzle.givens[cell] !== 0;
 	const clone = (s: PlayState): PlayState => ({ values: [...s.values], marks: [...s.marks] });
@@ -61,6 +69,7 @@
 		if (nowSolved && !solved) {
 			selected = null;
 			setTimeout(() => (stamp = true), 500);
+			factIndex = store.awardFact(id, FACTS.length);
 		}
 		solved = nowSolved;
 	}
@@ -121,6 +130,16 @@
 		commit({ values: new Array(81).fill(0), marks: new Array(81).fill(0) }, null);
 	}
 
+	async function saveOnline() {
+		menu?.close();
+		try {
+			await shelfSave(id, encode(puzzle, cur));
+			toast.show('Saved online. Open "Puzzles saved online" on your other device.', 4500);
+		} catch {
+			toast.show("Couldn't save online just now.", 4000);
+		}
+	}
+
 	function editPuzzle() {
 		menu?.close();
 		store.newDraft({ id, puzzle: JSON.parse(JSON.stringify(puzzle)) });
@@ -128,7 +147,7 @@
 	}
 
 	function key(e: KeyboardEvent) {
-		if (menu?.open) return;
+		if (menu?.open || factSheet?.open) return;
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
 			e.preventDefault();
 			undo();
@@ -234,13 +253,21 @@
 			<button class="btn small" onclick={undo} disabled={!undoStack.length}>Undo</button>
 			<button class="btn small" onclick={runCheck}>Check</button>
 		</div>
-		<Pad
-			{pencil}
-			{dim}
-			disabled={selected === null || isGiven(selected)}
-			ondigit={(d) => selected !== null && enter(selected, d)}
-			onerase={erase}
-		/>
+		{#if solved && fact}
+			<button class="reward" onclick={() => factSheet?.showModal()}>
+				<span class="well smallcaps">Well done</span>
+				<span class="earned">You've earned a sudoku fact</span>
+				<span class="open">Read it &#8250;</span>
+			</button>
+		{:else}
+			<Pad
+				{pencil}
+				{dim}
+				disabled={selected === null || isGiven(selected)}
+				ondigit={(d) => selected !== null && enter(selected, d)}
+				onerase={erase}
+			/>
+		{/if}
 	</div>
 </div>
 
@@ -250,6 +277,9 @@
 		<button class="btn" onclick={() => (menu?.close(), share(puzzle, cur))}>
 			Share with my progress
 		</button>
+		{#if hasToken()}
+			<button class="btn" onclick={saveOnline}>Save online, with my progress</button>
+		{/if}
 		<button class="btn" onclick={editPuzzle}>Fix the printed numbers</button>
 		<button class="btn" onclick={restart}>Start again</button>
 		<label class="setting">
@@ -272,7 +302,63 @@
 	</div>
 </dialog>
 
+<dialog bind:this={factSheet} onclick={(e) => e.target === factSheet && factSheet?.close()}>
+	{#if fact}
+		<div class="sheet fact">
+			<h2>{fact.title}</h2>
+			{#if fact.diagram}
+				<Diagram diagram={fact.diagram} />
+			{/if}
+			<p>{fact.text}</p>
+			<button class="btn quiet" onclick={() => factSheet?.close()}>Close</button>
+		</div>
+	{/if}
+</dialog>
+
 <style>
+	.reward {
+		height: calc(2 * var(--pad-h, clamp(52px, 8.5dvh, 74px)) + 8px);
+		border: 2px solid var(--ink);
+		border-radius: 3px;
+		background: var(--paper);
+		box-shadow: 4px 4px 0 var(--ink);
+		cursor: pointer;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 2px;
+		animation: rise 0.4s 0.9s ease-out both;
+	}
+	.well {
+		color: var(--red);
+		font-size: 1rem;
+	}
+	.earned {
+		font-family: var(--serif);
+		font-weight: 700;
+		font-size: 1.25rem;
+	}
+	.open {
+		font-size: 0.95rem;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.fact {
+		max-height: 88dvh;
+		overflow-y: auto;
+	}
+	.fact h2 {
+		margin: 0;
+		font-family: var(--serif);
+		font-size: 1.5rem;
+		line-height: 1.15;
+		text-align: center;
+	}
+	.fact p {
+		margin: 0;
+		line-height: 1.5;
+	}
 	.play {
 		height: 100dvh;
 		max-width: 560px;

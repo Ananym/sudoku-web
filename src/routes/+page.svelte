@@ -4,7 +4,8 @@
 	import { router } from '../lib/router.svelte';
 	import { store } from '../lib/store.svelte';
 	import { scan } from '../lib/scan/session.svelte';
-	import { saveToken } from '../lib/scan/remote';
+	import { hasToken, saveToken } from '../lib/scan/remote';
+	import Library from '../lib/views/Library.svelte';
 	import { toast } from '../lib/ui.svelte';
 	import Home from '../lib/views/Home.svelte';
 	import Play from '../lib/views/Play.svelte';
@@ -26,7 +27,7 @@
 		if (r.name === 'key') {
 			// A set-up link: remember the helper token on this phone and drop it from the address.
 			if (r.token) saveToken(decodeURIComponent(r.token));
-			toast.show('Photo helper switched on for this device', 4000);
+			toast.show('Photo helper and online saving switched on for this device', 4000);
 			router.replace('#/');
 		} else if (r.name === 'shared') {
 			try {
@@ -43,7 +44,8 @@
 		} else if (
 			(r.name === 'play' && !store.get(r.id)) ||
 			(r.name === 'edit' && !store.draft) ||
-			(r.name === 'scan' && !scan.ready)
+			(r.name === 'scan' && !scan.ready) ||
+			(r.name === 'library' && !hasToken())
 		) {
 			router.replace('#/');
 		}
@@ -61,6 +63,8 @@
 		<Edit />
 	{:else if route.name === 'scan' && scan.ready}
 		<Scan />
+	{:else if route.name === 'library' && hasToken()}
+		<Library />
 	{:else if route.name === 'home'}
 		<Home />
 	{/if}

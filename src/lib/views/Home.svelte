@@ -4,6 +4,7 @@
 	import { scan } from '../scan/session.svelte';
 	import { VARIANT_NAMES } from '../ui.svelte';
 	import Grid from '../components/Grid.svelte';
+	import { hasToken } from '../scan/remote';
 
 	let confirming = $state<string | null>(null);
 
@@ -46,7 +47,6 @@
 	<header class="masthead">
 		<p class="dateline smallcaps">{today}</p>
 		<h1>The Puzzle Page</h1>
-		<p class="strap smallcaps">Sudoku, straight off the newspaper</p>
 	</header>
 
 	<div class="actions">
@@ -71,6 +71,9 @@
 			</label>
 			<button class="btn quiet" onclick={byHand}>Type one in</button>
 		</div>
+		{#if hasToken()}
+			<button class="btn" onclick={() => router.go('#/library')}>Puzzles saved online</button>
+		{/if}
 		{#if scan.error}
 			<p class="error" role="alert">{scan.error}</p>
 		{/if}
@@ -130,13 +133,10 @@
 		margin: 6px 0 8px;
 		letter-spacing: -0.01em;
 	}
-	.dateline,
-	.strap {
+	.dateline {
 		margin: 0;
 		font-size: 0.85rem;
 		color: var(--ink-soft);
-	}
-	.dateline {
 		border-bottom: 1px solid var(--rule);
 		padding-bottom: 5px;
 	}
