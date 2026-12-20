@@ -112,6 +112,9 @@
 			{/each}
 		</ul>
 	{/if}
+	{#if items && !failed}
+		<p class="note small">A puzzle saved in the last minute can take a moment to appear. Try Refresh.</p>
+	{/if}
 </div>
 
 <style>
@@ -146,6 +149,9 @@
 	.note {
 		font-style: italic;
 		color: var(--ink-soft);
+	}
+	.note.small {
+		font-size: 0.85rem;
 	}
 	ul {
 		list-style: none;
