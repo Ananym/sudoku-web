@@ -35,4 +35,4 @@ export async function share(puzzle: Puzzle, state?: PlayState) {
 	}
 }
 
-export const VARIANT_NAMES = { classic: 'Classic', jigsaw: 'Wiggly', idoku: 'iDoku' } as const;
+export const VARIANT_NAMES = { classic: 'Classic', jigsaw: 'Jigsaw', idoku: 'iDoku' } as const;
