@@ -48,14 +48,39 @@ export function gridness(g: Gray, corners: Pt[]): number {
 	return found / 20;
 }
 
+export interface Found {
+	/** Top-left, top-right, bottom-right, bottom-left, in the coordinates of the photo. */
+	corners: Pt[];
+	/** 0-1, how grid-like it looks. */
+	score: number;
+}
+
+function inside(p: Pt, quad: Pt[]): boolean {
+	let sign = 0;
+	for (let i = 0; i < 4; i++) {
+		const a = quad[i];
+		const b = quad[(i + 1) % 4];
+		const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+		if (cross !== 0) {
+			if (sign && Math.sign(cross) !== sign) return false;
+			sign = Math.sign(cross);
+		}
+	}
+	return true;
+}
+export const centre = (q: Pt[]): Pt => ({
+	x: (q[0].x + q[1].x + q[2].x + q[3].x) / 4,
+	y: (q[0].y + q[1].y + q[2].y + q[3].y) / 4
+});
+export { inside as insideQuad };
+
 /**
- * Find the puzzle in a photo. Returns its corners (top-left, top-right, bottom-right,
- * bottom-left) in the coordinates of `full`, or null when nothing grid-like is there.
+ * Find the puzzles in a photo, best first. A newspaper page often has two or three together.
  *
- * The outer frame and inner lines of a printed grid join into one big connected shape, which is
- * usually the largest such shape in the photo.
+ * The outer frame and inner lines of a printed grid join into one big connected shape, so each
+ * big, squarish connected shape is tried.
  */
-export function detectGrid(full: Gray): { corners: Pt[]; score: number } | null {
+export function detectGrids(full: Gray): Found[] {
 	const { gray, scale } = shrink(full, 720);
 	const { w, h } = gray;
 	const mask = darkMask(gray, Math.round(Math.max(w, h) / 36), 0.9);
@@ -79,14 +104,23 @@ export function detectGrid(full: Gray): { corners: Pt[]; score: number } | null 
 				c.b.count / c.area > 0.02
 		)
 		.sort((a, b) => b.area - a.area)
-		.slice(0, 6);
+		.slice(0, 10);
 
-	let best: { corners: Pt[]; score: number } | null = null;
-	for (const c of candidates) {
-		const corners = c.b.corners.map((p) => ({ x: (p.x + 0.5) / scale, y: (p.y + 0.5) / scale }));
-		const score = gridness(full, corners);
-		if (!best || score > best.score + 0.001) best = { corners, score };
-		if (score >= 0.9) break;
-	}
-	return best;
+	const scored = candidates
+		.map((c) => {
+			const corners = c.b.corners.map((p) => ({ x: (p.x + 0.5) / scale, y: (p.y + 0.5) / scale }));
+			return { corners, score: gridness(full, corners) };
+		})
+		.sort((a, b) => b.score - a.score);
+	// Drop anything lying over a better find.
+	const out: Found[] = [];
+	for (const f of scored)
+		if (!out.some((o) => inside(centre(f.corners), o.corners) || inside(centre(o.corners), f.corners)))
+			out.push(f);
+	return out;
+}
+
+/** The most grid-like thing in the photo, or null when there is nothing to go on. */
+export function detectGrid(full: Gray): Found | null {
+	return detectGrids(full)[0] ?? null;
 }

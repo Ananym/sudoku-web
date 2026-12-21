@@ -15,8 +15,8 @@ import { describe, expect, it } from 'vitest';
 import { sameRegions } from '../src/lib/puzzle';
 import { detectGrid } from '../src/lib/scan/detect';
 import { loadClassifier } from '../src/lib/scan/digits';
-import { toGray } from '../src/lib/scan/image';
-import { parseGrid } from '../src/lib/scan/parse';
+import { toGray, toPlanes } from '../src/lib/scan/image';
+import { parseGrid, pennedCells } from '../src/lib/scan/parse';
 
 const dir = process.env.SCAN_FIXTURES ?? 'tests/fixtures';
 const model = 'static/digits.bin';
@@ -46,7 +46,8 @@ describe.skipIf(!ready)('scanner on synthetic photos', () => {
 			const png = f.endsWith('.jpg')
 				? jpeg.decode(bytes, { useTArray: true, maxMemoryUsageInMB: 1024 })
 				: PNG.sync.read(bytes);
-			const gray = toGray({ w: png.width, h: png.height, data: png.data });
+			const picture = { w: png.width, h: png.height, data: png.data };
+			const gray = toGray(picture);
 			pages++;
 			const hit = detectGrid(gray);
 			const side = Math.hypot(
@@ -65,7 +66,8 @@ describe.skipIf(!ready)('scanner on synthetic photos', () => {
 				continue;
 			}
 			found++;
-			const res = parseGrid(gray, hit.corners, classify);
+			// Nothing on these pages is written in by pen, so the pen test must leave them alone.
+			const res = parseGrid(gray, hit.corners, classify, toPlanes(picture));
 			const vOk = res.puzzle.variant === truth.variant;
 			const rOk = sameRegions(res.puzzle.regions, truth.regions);
 			if (vOk) variantOk++;
@@ -107,5 +109,30 @@ describe.skipIf(!ready)('scanner on synthetic photos', () => {
 		expect(found / pages).toBeGreaterThanOrEqual(0.85);
 		expect(cellErrors / Math.max(1, cells)).toBeLessThan(0.01);
 		expect(perfect / pages).toBeGreaterThanOrEqual(0.7);
+	});
+});
+
+describe('telling pen from print', () => {
+	// Ink colour relative to the paper, as measured on a real page filled in with blue biro.
+	const print = [0.28, 0.22, 0.17];
+	const pen = [0.45, 0.47, 0.52];
+	const wobble = (t: number[], i: number) => t.map((v, k) => v + (((i * 7 + k * 3) % 5) - 2) * 0.01);
+
+	it('picks out the pen on a filled-in page', () => {
+		const tones = Array.from({ length: 81 }, (_, i) => wobble(i % 3 === 0 ? print : pen, i));
+		const out = pennedCells(tones);
+		expect(out.length).toBe(54);
+		expect(out.every((i) => i % 3 !== 0)).toBe(true);
+	});
+	it('leaves an untouched page alone', () => {
+		const tones = Array.from({ length: 81 }, (_, i) => (i % 3 === 0 ? wobble(print, i) : null));
+		expect(pennedCells(tones)).toEqual([]);
+	});
+	it('spots a single pen digit', () => {
+		const tones: (number[] | null)[] = Array.from({ length: 81 }, (_, i) =>
+			i % 3 === 0 ? wobble(print, i) : null
+		);
+		tones[40] = pen;
+		expect(pennedCells(tones)).toEqual([40]);
 	});
 });

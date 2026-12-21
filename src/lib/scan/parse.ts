@@ -22,6 +22,8 @@ export interface ParseResult {
 	unsure: number[];
 	/** False when the region borders made no sense and need painting by hand. */
 	regionsRead: boolean;
+	/** Cells whose digit was written in by pen and so left out. */
+	penned: number[];
 	/** The straightened photo, cropped to the grid's frame. */
 	photo: Gray;
 }
@@ -53,14 +55,15 @@ function findLines(mask: Uint8Array, vertical: boolean): number[] {
 
 /**
  * Cut the digit (if any) out of one cell and normalise it for the recogniser.
- * Returns null for an empty cell.
+ * Returns null for an empty cell. `inkPixels`, when given, receives where in `g` the digit's ink is.
  */
 export function cellPatch(
 	g: Gray,
 	x0: number,
 	y0: number,
 	x1: number,
-	y1: number
+	y1: number,
+	inkPixels?: number[]
 ): Float32Array | null {
 	const w = x1 - x0;
 	const h = y1 - y0;
@@ -80,7 +83,8 @@ export function cellPatch(
 	const cut = ink + (paper - ink) * 0.55;
 	const mask = new Uint8Array(w * h);
 	for (let i = 0; i < px.length; i++) if (px[i] < cut) mask[i] = 1;
-	const found = blobs(mask, w, h);
+	const labels = new Int32Array(w * h);
+	const found = blobs(mask, w, h, labels);
 	const touches = (b: (typeof found)[0]) =>
 		b.minX === 0 || b.minY === 0 || b.maxX === w - 1 || b.maxY === h - 1;
 
@@ -97,6 +101,11 @@ export function cellPatch(
 		if (!main || b.count > main.count) main = b;
 	}
 	if (!main) return null;
+	if (inkPixels) {
+		const id = found.indexOf(main) + 1;
+		for (let i = 0; i < labels.length; i++)
+			if (labels[i] === id) inkPixels.push((y0 + Math.floor(i / w)) * g.w + x0 + (i % w));
+	}
 
 	// Pull in other bits of the same digit (a broken stroke), but nothing touching the edge.
 	let bx0 = main.minX;
@@ -197,8 +206,58 @@ export function regionsFromWidths(right: number[], down: number[]): number[] {
 	return normaliseRegions(parent.map((_, i) => find(i)));
 }
 
-export function parseGrid(full: Gray, corners: Pt[], classify: Classifier): ParseResult {
+/**
+ * Tell pen from print by colour. Each entry of `tones` is a digit's ink colour relative to the
+ * paper around it (red, green, blue, each 0-1), or null for an empty cell. Print is all one
+ * colour; if the digits fall into two clearly different colours, the lighter group is taken to
+ * be somebody's pen. Returns the cells in that group.
+ */
+export function pennedCells(tones: (number[] | null)[]): number[] {
+	const cells: number[] = [];
+	tones.forEach((t, i) => t && cells.push(i));
+	if (cells.length < 4) return [];
+	// Hue only: how far red and blue each sit from green.
+	const pt = cells.map((i) => [tones[i]![0] - tones[i]![1], tones[i]![2] - tones[i]![1]]);
+	const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+	const mean = (ps: number[][]) => [
+		ps.reduce((s, p) => s + p[0], 0) / ps.length,
+		ps.reduce((s, p) => s + p[1], 0) / ps.length
+	];
+	const far = (from: number[]) => pt.reduce((best, p) => (dist(p, from) > dist(best, from) ? p : best));
+	let a = far(mean(pt));
+	let b = far(a);
+	let side: boolean[] = [];
+	for (let round = 0; round < 12; round++) {
+		side = pt.map((p) => dist(p, a) <= dist(p, b));
+		const as = pt.filter((_, k) => side[k]);
+		const bs = pt.filter((_, k) => !side[k]);
+		if (!as.length || !bs.length) return [];
+		a = mean(as);
+		b = mean(bs);
+	}
+	const spread =
+		pt.reduce((s, p, k) => s + dist(p, side[k] ? a : b), 0) / pt.length;
+	if (dist(a, b) < 0.12 || dist(a, b) < spread * 3.5) return [];
+	const darkness = (inA: boolean) => {
+		const group = cells.filter((_, k) => side[k] === inA);
+		return group.reduce((s, i) => s + tones[i]![0] + tones[i]![1] + tones[i]![2], 0) / group.length;
+	};
+	const pen = darkness(true) > darkness(false);
+	return cells.filter((_, k) => side[k] === pen);
+}
+
+/**
+ * Read the puzzle inside `corners`. `colour` is the photo's red, green and blue planes; with it,
+ * digits written in by pen are told from the printed ones and left out.
+ */
+export function parseGrid(
+	full: Gray,
+	corners: Pt[],
+	classify: Classifier,
+	colour?: Gray[]
+): ParseResult {
 	const g = warp(full, corners, SIZE, MARGIN);
+	const planes = colour?.map((c) => warp(c, corners, SIZE, MARGIN));
 	const mask = darkMask(g, 14, 0.9);
 	const xs = findLines(mask, true);
 	const ys = findLines(mask, false);
@@ -207,6 +266,7 @@ export function parseGrid(full: Gray, corners: Pt[], classify: Classifier): Pars
 	const givens = new Array(81).fill(0);
 	const unsure: number[] = [];
 	const paperLevel = new Array(81).fill(255);
+	const tones: (number[] | null)[] = new Array(81).fill(null);
 	for (let r = 0; r < 9; r++)
 		for (let c = 0; c < 9; c++) {
 			const i = r * 9 + c;
@@ -217,12 +277,37 @@ export function parseGrid(full: Gray, corners: Pt[], classify: Classifier): Pars
 			const levels: number[] = [];
 			for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) levels.push(g.data[y * N + x]);
 			if (levels.length) paperLevel[i] = percentile(levels, 0.8);
-			const patch = cellPatch(g, x0, y0, x1, y1);
+				const ink: number[] = [];
+			const patch = cellPatch(g, x0, y0, x1, y1, ink);
 			if (!patch) continue;
+			if (planes && ink.length) {
+				// The darker half of the digit's ink against the lighter part of the cell.
+				ink.sort((p, q) => g.data[p] - g.data[q]);
+				const core = ink.slice(0, Math.max(1, ink.length >> 1));
+				const paperCut = percentile(levels, 0.6);
+				tones[i] = planes.map((pl) => {
+					let inkSum = 0;
+					for (const p of core) inkSum += pl.data[p];
+					let paperSum = 0;
+					let n = 0;
+					for (let y = y0; y < y1; y++)
+						for (let x = x0; x < x1; x++)
+							if (g.data[y * N + x] >= paperCut) {
+								paperSum += pl.data[y * N + x];
+								n++;
+							}
+					return inkSum / core.length / Math.max(1, paperSum / Math.max(1, n));
+				});
+			}
 			const { digit, confidence } = classify(patch);
 			givens[i] = digit;
 			if (digit === 0 || confidence < 0.85) unsure.push(i);
 		}
+
+	const penned = pennedCells(tones);
+	for (const i of penned) givens[i] = 0;
+	const pennedSet = new Set(penned);
+	for (let k = unsure.length - 1; k >= 0; k--) if (pennedSet.has(unsure[k])) unsure.splice(k, 1);
 
 	// Walls.
 	const inkLevel = percentile(g.data, 0.02);
@@ -298,6 +383,7 @@ export function parseGrid(full: Gray, corners: Pt[], classify: Classifier): Pars
 		puzzle: { variant, givens, regions },
 		unsure,
 		regionsRead,
+		penned,
 		photo: { w: SIZE, h: SIZE, data: photo }
 	};
 }

@@ -24,6 +24,16 @@ export function toGray(img: Img): Gray {
 	return { w: img.w, h: img.h, data: out };
 }
 
+/** The red, green and blue of a picture as three separate grey pictures. */
+export function toPlanes(img: Img): Gray[] {
+	const n = img.w * img.h;
+	return [0, 1, 2].map((k) => {
+		const data = new Uint8Array(n);
+		for (let i = 0; i < n; i++) data[i] = img.data[i * 4 + k];
+		return { w: img.w, h: img.h, data };
+	});
+}
+
 /** Shrink by averaging so the longer side is at most `maxDim`. Returns the scale applied. */
 export function shrink(g: Gray, maxDim: number): { gray: Gray; scale: number } {
 	const scale = Math.min(1, maxDim / Math.max(g.w, g.h));

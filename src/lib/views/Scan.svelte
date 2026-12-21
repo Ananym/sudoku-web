@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { router } from '../router.svelte';
+	import { centre, insideQuad } from '../scan/detect';
 	import { scan } from '../scan/session.svelte';
 
 	let svg = $state<SVGSVGElement>();
@@ -14,8 +15,15 @@
 	}
 
 	function down(e: PointerEvent) {
-		// Grab whichever corner is nearest, so the handles needn't be hit exactly.
 		const p = toImage(e);
+		// A tap on one of the other puzzles in the photo switches to it.
+		const nearHandle = scan.corners.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < r * 1.5);
+		if (!nearHandle) {
+			const other = scan.grids.findIndex((g, i) => i !== scan.chosen && insideQuad(p, g));
+			if (other >= 0) return scan.choose(other);
+		}
+		if (scan.chosen < 0) return;
+		// Otherwise grab whichever corner is nearest, so the handles needn't be hit exactly.
 		let best = 0;
 		let bestD = Infinity;
 		scan.corners.forEach((c, i) => {
@@ -45,7 +53,11 @@
 	</header>
 
 	<p class="msg">
-		{#if scan.found}
+		{#if scan.chosen < 0}
+			I found {scan.grids.length} puzzles. Tap the one you want.
+		{:else if scan.grids.length > 1}
+			Is the red outline on the edge of the puzzle? Drag a corner if not, or tap another puzzle.
+		{:else if scan.found}
 			Is the red outline on the edge of the puzzle? Drag a corner if not.
 		{:else}
 			I couldn't find the puzzle. Drag the four corners onto the corners of the grid.
@@ -64,7 +76,17 @@
 			onpointercancel={() => (dragging = null)}
 		>
 			<image href={scan.previewUrl} width={scan.width} height={scan.height} />
-			<polygon points={outline} />
+			{#each scan.grids as g, i (i)}
+				{#if i !== scan.chosen}
+					{const c = $derived(centre(g))}
+					<polygon class="other" points={g.map((p) => `${p.x},${p.y}`).join(' ')} />
+					<circle class="badge" cx={c.x} cy={c.y} r={r * 1.6} />
+					<text x={c.x} y={c.y} font-size={r * 2} dy="0.35em">{i + 1}</text>
+				{/if}
+			{/each}
+			{#if scan.chosen >= 0}
+				<polygon points={outline} />
+			{/if}
 			{#each scan.corners as c, i (i)}
 				<circle class={{ active: dragging === i }} cx={c.x} cy={c.y} {r} />
 			{/each}
@@ -76,8 +98,12 @@
 	{/if}
 
 	<div class="row">
-		<button class="btn primary grow" disabled={scan.busy} onclick={() => scan.read()}>
-			{scan.busy ? scan.status || 'Reading…' : 'Read the puzzle'}
+		<button
+			class="btn primary grow"
+			disabled={scan.busy || scan.chosen < 0}
+			onclick={() => scan.read()}
+		>
+			{scan.busy ? scan.status || 'Reading…' : scan.chosen < 0 ? 'Tap a puzzle first' : 'Read the puzzle'}
 		</button>
 	</div>
 </div>
@@ -152,6 +178,23 @@
 	}
 	circle.active {
 		fill: #e0352b22;
+	}
+	polygon.other {
+		fill: #1c1a1733;
+		stroke: #fff;
+		stroke-dasharray: 8 6;
+		cursor: pointer;
+	}
+	circle.badge {
+		fill: #1c1a17cc;
+		pointer-events: none;
+	}
+	text {
+		fill: #fff;
+		font-family: var(--serif);
+		font-weight: 700;
+		text-anchor: middle;
+		pointer-events: none;
 	}
 	.error {
 		margin: 0;
